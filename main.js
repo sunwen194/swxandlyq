@@ -1,446 +1,539 @@
-// ============================================
-// 网站主脚本 - 恋爱纪念网站
-// ============================================
+/* ===========================================================
+   幸福小屋 · 主脚本
+   =========================================================== */
+(function () {
+  'use strict';
 
-// ========== 1. 轮播图功能 ==========
-let currentSlide = 0;
-const totalSlides = document.querySelectorAll('.carousel-item').length;
-let slideInterval;
+  function $(selector, root) { return (root || document).querySelector(selector); }
+  function $$(selector, root) { return Array.prototype.slice.call((root || document).querySelectorAll(selector)); }
 
-// 切换到指定轮播
-function goToSlide(index) {
-    const slides = document.querySelectorAll('.carousel-item');
-    const indicators = document.querySelectorAll('.indicator');
+  /* ---------- 云服务初始化 ---------- */
+  var cloud = null;
+  if (window.WorkBuddyCloud && window.CLOUD_CONFIG) {
+    cloud = window.WorkBuddyCloud.createWorkBuddyCloud({
+      endpoint: window.CLOUD_CONFIG.endpoint,
+      oauthRelayBaseUrl: window.CLOUD_CONFIG.oauthRelayBaseUrl,
+      publishableKey: window.CLOUD_CONFIG.publishableKey
+    });
+  } else {
+    console.warn('云服务 SDK 未加载，留言板将不可用。');
+  }
 
-    // 边界处理
-    if (index >= totalSlides) index = 0;
-    if (index < 0) index = totalSlides - 1;
+  /* ---------- 1. 首屏轮播 ---------- */
+  var slides = $$('.hero-slide');
+  var dots = $$('.hero-dot');
+  var hero = $('.hero');
+  var currentSlide = 0;
+  var slideTimer = null;
+  var SLIDE_DELAY = 5200;
 
-    // 移除当前激活状态
+  function goToSlide(index) {
+    if (!slides.length) return;
+    if (index >= slides.length) index = 0;
+    if (index < 0) index = slides.length - 1;
+
     slides[currentSlide].classList.remove('active');
-    indicators[currentSlide].classList.remove('active');
+    if (dots[currentSlide]) dots[currentSlide].classList.remove('active');
 
-    // 设置新的激活状态
     currentSlide = index;
     slides[currentSlide].classList.add('active');
-    indicators[currentSlide].classList.add('active');
+    if (dots[currentSlide]) dots[currentSlide].classList.add('active');
+    restartSlideTimer();
+  }
 
-    // 重置自动轮播计时器
-    resetSlideInterval();
-}
+  function nextSlide() { goToSlide(currentSlide + 1); }
+  function prevSlide() { goToSlide(currentSlide - 1); }
 
-// 下一张
-function nextSlide() {
-    goToSlide(currentSlide + 1);
-}
+  function startSlideTimer() {
+    slideTimer = window.setInterval(nextSlide, SLIDE_DELAY);
+  }
+  function restartSlideTimer() {
+    window.clearInterval(slideTimer);
+    startSlideTimer();
+  }
 
-// 上一张
-function prevSlide() {
-    goToSlide(currentSlide - 1);
-}
+  $('#heroPrev').addEventListener('click', prevSlide);
+  $('#heroNext').addEventListener('click', nextSlide);
+  dots.forEach(function (dot) {
+    dot.addEventListener('click', function () {
+      goToSlide(parseInt(dot.getAttribute('data-index'), 10));
+    });
+  });
+  if (hero) {
+    hero.addEventListener('mouseenter', function () { window.clearInterval(slideTimer); });
+    hero.addEventListener('mouseleave', restartSlideTimer);
+  }
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'ArrowLeft') prevSlide();
+    if (event.key === 'ArrowRight') nextSlide();
+  });
+  startSlideTimer();
 
-// 启动自动轮播
-function startSlideInterval() {
-    slideInterval = setInterval(nextSlide, 5000); // 5秒切换一次
-}
+  /* ---------- 2. 恋爱天数 / 生日倒数 ---------- */
+  function updateDays() {
+    var start = new Date(2022, 0, 14);
+    var now = new Date();
+    var diff = Math.floor((now - start) / 86400000);
+    if (diff < 0) diff = 0;
 
-// 重置自动轮播
-function resetSlideInterval() {
-    clearInterval(slideInterval);
-    startSlideInterval();
-}
-
-// 页面加载完成后启动轮播
-startSlideInterval();
-
-
-// ========== 2. 恋爱天数计算 ==========
-function calculateLoveDays() {
-    // 在一起的日期：2022年1月14日
-    const startDate = new Date('2022-01-14');
-    const today = new Date();
-    
-    // 计算相差天数
-    const diffTime = Math.abs(today - startDate);
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    
-    // 更新页面上所有天数显示
-    const dayElements = document.querySelectorAll('#loveDays, #togetherDays, #footerDays');
-    dayElements.forEach(el => {
-        if (el) el.textContent = diffDays;
+    ['#loveDays', '#togetherDays', '#footerDays'].forEach(function (selector) {
+      var el = $(selector);
+      if (el) el.textContent = diff;
     });
 
-    // 计算距离下一个生日还有多少天（7月15日）
-    const birthdayMonth = 6; // 7月（0开始）
-    const birthdayDay = 15;
-    let nextBirthday = new Date(today.getFullYear(), birthdayMonth, birthdayDay);
-    
-    if (nextBirthday < today) {
-        nextBirthday = new Date(today.getFullYear() + 1, birthdayMonth, birthdayDay);
-    }
-    
-    const daysToBirthday = Math.ceil((nextBirthday - today) / (1000 * 60 * 60 * 24));
-    const birthdayEl = document.getElementById('birthdayDays');
+    var nextBirthday = new Date(now.getFullYear(), 6, 15);
+    if (nextBirthday < now) nextBirthday = new Date(now.getFullYear() + 1, 6, 15);
+    var daysToBirthday = Math.ceil((nextBirthday - now) / 86400000);
+    var birthdayEl = $('#birthdayDays');
     if (birthdayEl) birthdayEl.textContent = daysToBirthday;
-}
+  }
+  updateDays();
 
-// 页面加载时计算
-calculateLoveDays();
+  /* ---------- 3. 导航 / 滚动效果 ---------- */
+  var header = $('#siteHeader');
+  var navToggle = $('#navToggle');
+  var siteNav = $('#siteNav');
+  var navLinks = $$('.nav-link');
+  var sections = $$('main section[id]');
 
+  navToggle.addEventListener('click', function () {
+    var open = siteNav.classList.toggle('open');
+    navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
 
-// ========== 3. 音乐播放器功能 ==========
+  navLinks.forEach(function (link) {
+    link.addEventListener('click', function () {
+      siteNav.classList.remove('open');
+      navToggle.setAttribute('aria-expanded', 'false');
+    });
+  });
 
-// ===== 歌单配置（在这里添加/修改歌曲）=====
-// 📌 修改说明：
-// - title: 歌曲名
-// - artist: 歌手
-// - src: 音频文件路径（放在 music/ 文件夹里）
-// - cover: 专辑封面图片路径（放在 images/ 文件夹里）
-// - lrc: 歌词文件路径（放在 music/ 文件夹里，.lrc 格式）
-const playlist = [
-    {
-        title: '浴室',
-        artist: '未知',
-        src: 'audio/yushi.MP3',      // 改成你的文件名
-        cover: 'images/牵手.jpg',  // 专辑封面
-        lrc: 'audio/yushi.lrc'       // 歌词文件（如果有的话）
-    },
-    {
-        title: '指纹',
-        artist: '未知',
-        src: 'audio/小孙.ogg',       // 第二首
-        cover: 'images/album2.jpg',
-        lrc: 'audio/小孙.lrc'
-    },
-    {
-        title: '痛苦',
-        artist: '未知',
-        src: 'audio/痛苦.MP3',       // 第二首
-        cover: 'images/album2.jpg',
-        lrc: 'audio/痛苦.lrc'
-    },
-    {
-        title: '窗外的天气',
-        artist: '未知',
-        src: 'audio/窗外的天气.MP3',       // 第二首
-        cover: 'images/album2.jpg',
-        lrc: 'audio/窗外的天气.lrc'
-    },
-    {
-        title: '呜',
-        artist: '未知',
-        src: 'audio/呜.MP3',       // 第二首
-        cover: 'images/album2.jpg',
-        lrc: 'audio/呜.lrc'
-    }
-];
+  function onScroll() {
+    var y = window.scrollY || document.documentElement.scrollTop;
+    header.classList.toggle('scrolled', y > 30);
+    $('#toTop').classList.toggle('show', y > 500);
 
+    var activeId = '';
+    sections.forEach(function (section) {
+      var top = section.getBoundingClientRect().top;
+      if (top <= 140) activeId = section.id;
+    });
+    navLinks.forEach(function (link) {
+      link.classList.toggle('active', link.getAttribute('href') === '#' + activeId);
+    });
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
 
-// 当前播放歌曲索引
-let currentSongIndex = 0;
-let isPlaying = false;
-let lyricsData = [];
-let currentLyricIndex = -1;
+  $('#toTop').addEventListener('click', function () {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
 
-// 获取DOM元素
-const audioPlayer = document.getElementById('audioPlayer');
-const playIcon = document.getElementById('playIcon');
-const musicDisc = document.getElementById('musicDisc');
-const albumCover = document.getElementById('albumCover');
-const musicTitle = document.getElementById('musicTitle');
-const musicArtist = document.getElementById('musicArtist');
-const progressFill = document.getElementById('progressFill');
-const currentTimeEl = document.getElementById('currentTime');
-const totalTimeEl = document.getElementById('totalTime');
-const lyricsPanel = document.getElementById('lyricsPanel');
-const lyricsContainer = document.getElementById('lyricsContainer');
-const playlistPanel = document.getElementById('playlistPanel');
-const playlistContent = document.getElementById('playlistContent');
+  /* ---------- 4. 入场动画 ---------- */
+  if ('IntersectionObserver' in window) {
+    var revealObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+          revealObserver.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12 });
+    $$('.reveal').forEach(function (el) { revealObserver.observe(el); });
+  } else {
+    $$('.reveal').forEach(function (el) { el.classList.add('visible'); });
+  }
 
-// ===== 初始化歌单列表 =====
-function initPlaylist() {
-    playlistContent.innerHTML = playlist.map((song, index) => `
-        <div class="playlist-item ${index === currentSongIndex ? 'active' : ''}" onclick="playSong(${index})">
-            <i class="fas ${index === currentSongIndex && isPlaying ? 'fa-volume-up' : 'fa-music'}"></i>
-            <span class="playlist-song">${song.title}</span>
-        </div>
-    `).join('');
-}
+  /* ---------- 5. 图片预览 ---------- */
+  var lightbox = $('#lightbox');
+  var lightboxImg = $('#lightboxImg');
+  $$('.photo-card').forEach(function (card) {
+    card.addEventListener('click', function () {
+      lightboxImg.src = card.getAttribute('data-src') || $('img', card).src;
+      lightbox.classList.add('show');
+    });
+  });
+  function closeLightbox() { lightbox.classList.remove('show'); }
+  $('#lightboxClose').addEventListener('click', closeLightbox);
+  lightbox.addEventListener('click', function (event) {
+    if (event.target === lightbox) closeLightbox();
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') closeLightbox();
+  });
 
-// ===== 播放指定歌曲 =====
-function playSong(index) {
+  /* ---------- 6. 音乐播放器 ---------- */
+  var playlist = [
+    { title: '浴室', artist: '未知', src: 'audio/yushi.MP3', cover: 'images/牵手.jpg', lrc: 'audio/yushi.lrc' },
+    { title: '指纹', artist: '未知', src: 'audio/小孙.ogg', cover: 'images/合照3.jpg', lrc: 'audio/小孙.lrc' },
+    { title: '痛苦', artist: '未知', src: 'audio/痛苦.MP3', cover: 'images/漂亮老婆2.jpg', lrc: 'audio/痛苦.lrc' },
+    { title: '窗外的天气', artist: '未知', src: 'audio/窗外的天气.MP3', cover: 'images/小合照.jpg', lrc: 'audio/窗外的天气.lrc' },
+    { title: '呜', artist: '未知', src: 'audio/呜.MP3', cover: 'images/牵手2.jpg', lrc: 'audio/呜.lrc' }
+  ];
+
+  var audioPlayer = $('#audioPlayer');
+  var playIcon = $('#playIcon');
+  var musicDisc = $('#musicDisc');
+  var albumCover = $('#albumCover');
+  var musicTitle = $('#musicTitle');
+  var musicArtist = $('#musicArtist');
+  var progressFill = $('#progressFill');
+  var progressTrack = $('#progressTrack');
+  var currentTimeEl = $('#currentTime');
+  var totalTimeEl = $('#totalTime');
+  var lyricsPanel = $('#lyricsPanel');
+  var lyricsContainer = $('#lyricsContainer');
+  var playlistPanel = $('#playlistPanel');
+  var playlistContent = $('#playlistContent');
+
+  var currentSongIndex = 0;
+  var isPlaying = false;
+  var lyricsData = [];
+  var currentLyricIndex = -1;
+
+  function initPlaylist() {
+    playlistContent.innerHTML = playlist.map(function (song, index) {
+      var active = index === currentSongIndex;
+      return '<div class="playlist-item' + (active ? ' active' : '') + '" data-index="' + index + '">' +
+        '<i class="fas ' + (active && isPlaying ? 'fa-volume-up' : 'fa-music') + '"></i>' +
+        '<span>' + song.title + '</span></div>';
+    }).join('');
+    $$('.playlist-item', playlistContent).forEach(function (item) {
+      item.addEventListener('click', function () {
+        playSong(parseInt(item.getAttribute('data-index'), 10));
+      });
+    });
+  }
+
+  function playSong(index) {
     currentSongIndex = index;
-    const song = playlist[index];
-
-    // 更新音频源
+    var song = playlist[index];
     audioPlayer.src = song.src;
-    
-    // 更新歌曲信息
     musicTitle.textContent = song.title;
     musicArtist.textContent = song.artist;
     albumCover.src = song.cover;
-
-    // 更新歌单高亮
     initPlaylist();
-
-    // 加载歌词
     loadLyrics(song.lrc);
 
-    // 播放
-    audioPlayer.play().then(() => {
+    audioPlayer.play().then(function () {
+      isPlaying = true;
+      updatePlayButton();
+    }).catch(function (err) {
+      isPlaying = false;
+      musicArtist.textContent = '点击播放重试';
+      updatePlayButton();
+      console.warn('播放失败：', err);
+    });
+  }
+
+  function togglePlay() {
+    if (!audioPlayer.src) {
+      playSong(0);
+      return;
+    }
+    if (isPlaying || !audioPlayer.paused) {
+      audioPlayer.pause();
+      isPlaying = false;
+      updatePlayButton();
+    } else {
+      audioPlayer.play().then(function () {
         isPlaying = true;
         updatePlayButton();
-    }).catch(err => {
-        console.log('播放失败:', err);
-    });
-}
-
-// ===== 播放/暂停切换 =====
-function togglePlay() {
-    if (audioPlayer.src === '') {
-        // 如果还没加载歌曲，播放第一首
-        playSong(0);
-        return;
-    }
-
-    if (isPlaying) {
-        audioPlayer.pause();
+      }).catch(function (err) {
         isPlaying = false;
-    } else {
-        audioPlayer.play();
-        isPlaying = true;
+        updatePlayButton();
+        console.warn('播放失败：', err);
+      });
     }
-    updatePlayButton();
-}
+  }
 
-// ===== 更新播放按钮图标 =====
-function updatePlayButton() {
-    if (isPlaying) {
-        playIcon.className = 'fas fa-pause';
-        musicDisc.classList.add('playing');
-    } else {
-        playIcon.className = 'fas fa-play';
-        musicDisc.classList.remove('playing');
-    }
-    // 更新歌单图标
+  function updatePlayButton() {
+    playIcon.className = isPlaying ? 'fas fa-pause' : 'fas fa-play';
+    musicDisc.classList.toggle('playing', isPlaying);
     initPlaylist();
-}
+  }
 
-// ===== 上一首 =====
-function prevSong() {
-    let newIndex = currentSongIndex - 1;
-    if (newIndex < 0) newIndex = playlist.length - 1;
-    playSong(newIndex);
-}
+  function prevSong() {
+    var index = currentSongIndex - 1;
+    if (index < 0) index = playlist.length - 1;
+    playSong(index);
+  }
+  function nextSong() {
+    var index = currentSongIndex + 1;
+    if (index >= playlist.length) index = 0;
+    playSong(index);
+  }
 
-// ===== 下一首 =====
-function nextSong() {
-    let newIndex = currentSongIndex + 1;
-    if (newIndex >= playlist.length) newIndex = 0;
-    playSong(newIndex);
-}
+  function formatTime(seconds) {
+    if (!isFinite(seconds) || seconds < 0) return '0:00';
+    var mins = Math.floor(seconds / 60);
+    var secs = Math.floor(seconds % 60);
+    return mins + ':' + (secs < 10 ? '0' : '') + secs;
+  }
 
-// ===== 进度条跳转 =====
-function seekMusic(event) {
-    const track = event.currentTarget;
-    const rect = track.getBoundingClientRect();
-    const percent = (event.clientX - rect.left) / rect.width;
+  function seekMusic(event) {
+    if (!isFinite(audioPlayer.duration)) return;
+    var rect = progressTrack.getBoundingClientRect();
+    var percent = (event.clientX - rect.left) / rect.width;
+    percent = Math.max(0, Math.min(1, percent));
     audioPlayer.currentTime = percent * audioPlayer.duration;
-}
+  }
 
-// ===== 格式化时间（秒 -> 分:秒）=====
-function formatTime(seconds) {
-    if (isNaN(seconds)) return '0:00';
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
-}
+  progressTrack.addEventListener('click', seekMusic);
 
-// ===== 音频事件监听 =====
-audioPlayer.addEventListener('timeupdate', () => {
-    // 更新进度条
-    const percent = (audioPlayer.currentTime / audioPlayer.duration) * 100;
-    progressFill.style.width = percent + '%';
-    
-    // 更新当前时间
+  audioPlayer.addEventListener('timeupdate', function () {
+    if (isFinite(audioPlayer.duration) && audioPlayer.duration > 0) {
+      progressFill.style.width = (audioPlayer.currentTime / audioPlayer.duration * 100) + '%';
+    }
     currentTimeEl.textContent = formatTime(audioPlayer.currentTime);
-
-    // 更新歌词
     updateLyrics(audioPlayer.currentTime);
-});
-
-audioPlayer.addEventListener('loadedmetadata', () => {
+  });
+  audioPlayer.addEventListener('loadedmetadata', function () {
     totalTimeEl.textContent = formatTime(audioPlayer.duration);
-});
+  });
+  audioPlayer.addEventListener('ended', nextSong);
+  audioPlayer.addEventListener('error', function () {
+    isPlaying = false;
+    musicArtist.textContent = '音频加载失败';
+    updatePlayButton();
+  });
 
-audioPlayer.addEventListener('ended', () => {
-    // 播放完自动下一首
-    nextSong();
-});
-
-// 初始化歌单
-initPlaylist();
-
-
-// ========== 4. LRC歌词解析 & 显示 ==========
-
-// ===== 解析LRC歌词 =====
-function parseLRC(lrcText) {
-    const lines = lrcText.split('\n');
-    const result = [];
-    const timeReg = /\[(\d{2}):(\d{2})\.(\d{2,3})\]/g;
-
-    lines.forEach(line => {
-        const matches = [...line.matchAll(timeReg)];
-        if (matches.length > 0) {
-            // 获取歌词文本（去掉时间标签后的部分）
-            const text = line.replace(timeReg, '').trim();
-            if (text) {
-                matches.forEach(match => {
-                    const mins = parseInt(match[1]);
-                    const secs = parseInt(match[2]);
-                    const ms = parseInt(match[3].padEnd(3, '0'));
-                    const time = mins * 60 + secs + ms / 1000;
-                    result.push({ time, text });
-                });
-            }
-        }
+  function parseLRC(text) {
+    var result = [];
+    var timeReg = /\[(\d{2}):(\d{2})\.(\d{2,3})\]/g;
+    text.split('\n').forEach(function (line) {
+      var matches = [];
+      var match;
+      timeReg.lastIndex = 0;
+      while ((match = timeReg.exec(line)) !== null) matches.push(match);
+      if (!matches.length) return;
+      var content = line.replace(timeReg, '').trim();
+      if (!content) return;
+      matches.forEach(function (m) {
+        var ms = m[3].length === 2 ? parseInt(m[3], 10) * 10 : parseInt(m[3], 10);
+        result.push({
+          time: parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + ms / 1000,
+          text: content
+        });
+      });
     });
-
-    // 按时间排序
-    result.sort((a, b) => a.time - b.time);
+    result.sort(function (a, b) { return a.time - b.time; });
     return result;
-}
+  }
 
-// ===== 加载歌词文件 =====
-async function loadLyrics(lrcPath) {
+  async function loadLyrics(path) {
     try {
-        const response = await fetch(lrcPath);
-        if (!response.ok) throw new Error('歌词文件不存在');
-        const text = await response.text();
-        lyricsData = parseLRC(text);
-        currentLyricIndex = -1;
-        renderLyrics();
+      var response = await fetch(path);
+      if (!response.ok) throw new Error('no lyrics');
+      lyricsData = parseLRC(await response.text());
+      currentLyricIndex = -1;
+      renderLyrics();
     } catch (err) {
-        console.log('加载歌词失败:', err);
-        lyricsData = [];
-        lyricsContainer.innerHTML = `
-            <div class="lyrics-placeholder">
-                <i class="fas fa-music"></i>
-                <p>暂无歌词</p>
-            </div>
-        `;
+      lyricsData = [];
+      lyricsContainer.innerHTML = '<div class="panel-empty"><i class="fas fa-compact-disc"></i><p>暂无歌词</p></div>';
     }
-}
+  }
 
-// ===== 渲染歌词到面板 =====
-function renderLyrics() {
-    if (lyricsData.length === 0) return;
+  function renderLyrics() {
+    if (!lyricsData.length) return;
+    lyricsContainer.innerHTML = lyricsData.map(function (item, index) {
+      return '<div class="lyrics-line" data-index="' + index + '">' + item.text + '</div>';
+    }).join('');
+  }
 
-    lyricsContainer.innerHTML = lyricsData.map((item, index) => `
-        <div class="lyrics-line" data-index="${index}">${item.text}</div>
-    `).join('');
-}
-
-// ===== 更新当前歌词 =====
-function updateLyrics(currentTime) {
-    if (lyricsData.length === 0) return;
-
-    // 找到当前时间对应的歌词行
-    let index = -1;
-    for (let i = 0; i < lyricsData.length; i++) {
-        if (currentTime >= lyricsData[i].time) {
-            index = i;
-        }
+  function updateLyrics(currentTime) {
+    if (!lyricsData.length) return;
+    var index = -1;
+    for (var i = 0; i < lyricsData.length; i++) {
+      if (currentTime >= lyricsData[i].time) index = i;
     }
-
-    // 如果歌词行没变，不更新
     if (index === currentLyricIndex) return;
     currentLyricIndex = index;
-
-    // 更新高亮
-    const lines = lyricsContainer.querySelectorAll('.lyrics-line');
-    lines.forEach((line, i) => {
-        if (i === index) {
-            line.classList.add('active');
-            // 自动滚动到中间
-            line.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        } else {
-            line.classList.remove('active');
-        }
+    $$('.lyrics-line', lyricsContainer).forEach(function (line, i) {
+      var active = i === index;
+      line.classList.toggle('active', active);
+      if (active) line.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
-}
+  }
 
-
-// ========== 5. 面板切换（歌词/歌单）==========
-
-// ===== 切换歌词面板 =====
-function toggleLyrics() {
+  function toggleLyrics() {
     lyricsPanel.classList.toggle('show');
-    // 打开歌词时关闭歌单
-    if (lyricsPanel.classList.contains('show')) {
-        playlistPanel.classList.remove('show');
-    }
-}
-
-// ===== 切换歌单面板 =====
-function togglePlaylist() {
+    if (lyricsPanel.classList.contains('show')) playlistPanel.classList.remove('show');
+  }
+  function togglePlaylist() {
     playlistPanel.classList.toggle('show');
-    // 打开歌单时关闭歌词
-    if (playlistPanel.classList.contains('show')) {
-        lyricsPanel.classList.remove('show');
+    if (playlistPanel.classList.contains('show')) lyricsPanel.classList.remove('show');
+  }
+
+  initPlaylist();
+
+  /* ---------- 7. 留言板 ---------- */
+  var PAGE_SIZE = 20;
+  var guestOffset = 0;
+  var guestList = $('#messageList');
+  var guestForm = $('#guestbookForm');
+  var guestName = $('#guestName');
+  var guestContent = $('#guestContent');
+  var guestSubmit = $('#guestSubmit');
+  var guestNote = $('#guestFormNote');
+  var guestCount = $('#guestCount');
+  var loadMore = $('#loadMore');
+  var contentCount = $('#contentCount');
+
+  function setGuestNote(message, type) {
+    guestNote.textContent = message;
+    guestNote.className = 'form-note' + (type ? ' ' + type : '');
+  }
+
+  function formatDateTime(value) {
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return '';
+    return date.toLocaleString('zh-CN', {
+      month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+    });
+  }
+
+  function createMessageCard(message) {
+    var card = document.createElement('article');
+    card.className = 'message-card';
+
+    var avatar = document.createElement('div');
+    avatar.className = 'message-avatar';
+    avatar.textContent = (message.name || '匿').trim().charAt(0);
+
+    var body = document.createElement('div');
+    body.className = 'message-body';
+
+    var head = document.createElement('div');
+    head.className = 'message-head';
+
+    var name = document.createElement('strong');
+    name.textContent = message.name || '匿名访客';
+
+    var time = document.createElement('time');
+    time.textContent = formatDateTime(message.created_at);
+
+    head.appendChild(name);
+    head.appendChild(time);
+
+    var content = document.createElement('p');
+    content.textContent = message.content;
+
+    body.appendChild(head);
+    body.appendChild(content);
+    card.appendChild(avatar);
+    card.appendChild(body);
+    return card;
+  }
+
+  function showGuestStatus(html) {
+    guestList.innerHTML = '<div class="message-status">' + html + '</div>';
+  }
+
+  async function loadMessages(reset) {
+    if (!cloud) {
+      showGuestStatus('<i class="fas fa-exclamation-circle"></i> 留言服务暂不可用，请稍后再试。');
+      guestSubmit.disabled = true;
+      return;
     }
-}
 
-
-// ========== 6. 导航栏滚动效果 ==========
-window.addEventListener('scroll', () => {
-    const navbar = document.querySelector('.navbar');
-    if (window.scrollY > 50) {
-        navbar.style.boxShadow = '0 4px 20px rgba(0, 0, 0, 0.1)';
-    } else {
-        navbar.style.boxShadow = '0 2px 10px rgba(0, 0, 0, 0.06)';
+    if (reset) {
+      guestOffset = 0;
+      guestList.innerHTML = '';
     }
-});
+    showGuestStatus('<i class="fas fa-spinner fa-spin"></i> 正在读取留言…');
 
+    try {
+      var query = cloud.database
+        .from('guestbook')
+        .select('*', { count: 'exact' })
+        .order('created_at', { ascending: false })
+        .range(guestOffset, guestOffset + PAGE_SIZE - 1);
 
-// ========== 7. 平滑滚动到锚点 ==========
-document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-    anchor.addEventListener('click', function (e) {
-        e.preventDefault();
-        const target = document.querySelector(this.getAttribute('href'));
-        if (target) {
-            const offsetTop = target.offsetTop - 70; // 减去导航栏高度
-            window.scrollTo({
-                top: offsetTop,
-                behavior: 'smooth'
-            });
-        }
-    });
-});
+      var result = await query;
+      if (result.error) throw result.error;
 
+      var rows = result.data || [];
+      if (reset) guestList.innerHTML = '';
 
-// ========== 8. 图片懒加载优化 ==========
-// （如果图片较多可以启用）
-/*
-if ('IntersectionObserver' in window) {
-    const imgObserver = new IntersectionObserver((entries) => {
-        entries.forEach(entry => {
-            if (entry.isIntersecting) {
-                const img = entry.target;
-                img.src = img.dataset.src;
-                imgObserver.unobserve(img);
-            }
-        });
-    });
+      if (!rows.length && reset) {
+        showGuestStatus('<i class="fas fa-envelope-open-text"></i> 还没有留言，来做第一个吧～');
+      }
 
-    document.querySelectorAll('img[data-src]').forEach(img => {
-        imgObserver.observe(img);
-    });
-}
-*/
+      rows.forEach(function (row) {
+        guestList.appendChild(createMessageCard(row));
+      });
 
+      guestOffset += rows.length;
+      loadMore.hidden = rows.length < PAGE_SIZE;
+      guestCount.textContent = '共 ' + (result.count || guestOffset) + ' 条留言';
+    } catch (error) {
+      var code = error && error.code;
+      if (code === '42P01') {
+        showGuestStatus('<i class="fas fa-exclamation-circle"></i> 留言板还未初始化，请联系主人。');
+      } else {
+        showGuestStatus('<i class="fas fa-exclamation-circle"></i> 留言读取失败，请稍后刷新重试。');
+      }
+      console.warn('读取留言失败：', error);
+    }
+  }
 
-// ========== 初始化提示 ==========
-console.log('%c❤️ 恋爱纪念网站已加载', 'color:#ff6b6b;font-size:16px;font-weight:bold;');
-console.log('%c提示：请将图片放入 images/ 文件夹，音乐放入 music/ 文件夹', 'color:#666;font-size:12px;');
+  guestContent.addEventListener('input', function () {
+    contentCount.textContent = guestContent.value.length;
+  });
+
+  guestForm.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    var name = guestName.value.trim() || '匿名访客';
+    var content = guestContent.value.trim();
+
+    if (!content) {
+      setGuestNote('先写点什么再送出去吧～', 'error');
+      guestContent.focus();
+      return;
+    }
+
+    if (!cloud) {
+      setGuestNote('留言服务暂不可用，请稍后再试。', 'error');
+      return;
+    }
+
+    guestSubmit.disabled = true;
+    setGuestNote('正在送出留言…');
+
+    try {
+      var result = await cloud.database
+        .from('guestbook')
+        .insert({ name: name, content: content })
+        .select();
+      if (result.error) throw result.error;
+
+      guestForm.reset();
+      contentCount.textContent = '0';
+      setGuestNote('留言已送达，谢谢你 ♥', 'success');
+      await loadMessages(true);
+    } catch (error) {
+      var code = error && error.code;
+      if (code === '42501') {
+        setGuestNote('没有权限提交留言，请稍后再试。', 'error');
+      } else {
+        setGuestNote('留言提交失败，请稍后再试。', 'error');
+      }
+      console.warn('提交留言失败：', error);
+    } finally {
+      guestSubmit.disabled = false;
+    }
+  });
+
+  loadMore.addEventListener('click', function () { loadMessages(false); });
+  loadMessages(true);
+
+  /* ---------- 暴露给内联事件 ---------- */
+  window.toggleLyrics = toggleLyrics;
+  window.togglePlaylist = togglePlaylist;
+  window.togglePlay = togglePlay;
+  window.prevSong = prevSong;
+  window.nextSong = nextSong;
+
+  console.log('%c幸福小屋已加载 ♥', 'color:#e85d75;font-size:14px;font-weight:bold;');
+})();
