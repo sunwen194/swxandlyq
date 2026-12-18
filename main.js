@@ -379,6 +379,42 @@
   var guestCount = $('#guestCount');
   var loadMore = $('#loadMore');
   var contentCount = $('#contentCount');
+  var guestHint = $('#guestHint');
+  var guestHintText = $('#guestHintText');
+  var guestRefresh = $('#guestRefresh');
+  var officialUrl = window.CLOUD_CONFIG
+    ? window.CLOUD_CONFIG.endpoint + '/?sharecode=' + encodeURIComponent(window.CLOUD_CONFIG.shareCode || '')
+    : '';
+
+  function setGuestHint(message, showLink) {
+    if (!guestHint) return;
+    if (!message) {
+      guestHint.hidden = true;
+      guestHint.innerHTML = '';
+      return;
+    }
+    guestHint.hidden = false;
+    guestHint.innerHTML = '<i class="fas fa-circle-info"></i><span></span>';
+    var span = guestHint.querySelector('span');
+    span.textContent = message;
+    if (showLink && officialUrl) {
+      var link = document.createElement('a');
+      link.href = officialUrl;
+      link.rel = 'noopener';
+      link.textContent = '打开正式链接';
+      span.appendChild(document.createTextNode(' '));
+      span.appendChild(link);
+    }
+  }
+
+  function isOfficialOrigin() {
+    if (!window.CLOUD_CONFIG) return false;
+    try {
+      return window.location.origin === new URL(window.CLOUD_CONFIG.endpoint).origin;
+    } catch (e) {
+      return window.location.origin === window.CLOUD_CONFIG.endpoint;
+    }
+  }
 
   function setGuestNote(message, type) {
     guestNote.textContent = message;
@@ -399,7 +435,18 @@
 
     var avatar = document.createElement('div');
     avatar.className = 'message-avatar';
-    avatar.textContent = (message.name || '匿').trim().charAt(0);
+    var displayName = (message.name || '匿名访客').trim();
+    avatar.textContent = displayName.charAt(0);
+    var palette = [
+      'linear-gradient(135deg,#ff9aae,#e85d75)',
+      'linear-gradient(135deg,#ffca9a,#f08a5d)',
+      'linear-gradient(135deg,#b8a1e3,#8f6fc7)',
+      'linear-gradient(135deg,#8fd3c7,#4fa89a)',
+      'linear-gradient(135deg,#9ec5ff,#5b8ede)'
+    ];
+    var hash = 0;
+    for (var i = 0; i < displayName.length; i++) hash = (hash * 31 + displayName.charCodeAt(i)) >>> 0;
+    avatar.style.background = palette[hash % palette.length];
 
     var body = document.createElement('div');
     body.className = 'message-body';
@@ -408,10 +455,11 @@
     head.className = 'message-head';
 
     var name = document.createElement('strong');
-    name.textContent = message.name || '匿名访客';
+    name.textContent = displayName;
 
     var time = document.createElement('time');
     time.textContent = formatDateTime(message.created_at);
+    if (message.created_at) time.title = new Date(message.created_at).toLocaleString('zh-CN');
 
     head.appendChild(name);
     head.appendChild(time);
@@ -426,13 +474,49 @@
     return card;
   }
 
-  function showGuestStatus(html) {
-    guestList.innerHTML = '<div class="message-status">' + html + '</div>';
+  function showGuestStatus(html, detail) {
+    guestList.innerHTML = '<div class="message-status">' + html + (detail ? '<p></p>' : '') + '</div>';
+    if (detail) guestList.querySelector('.message-status p').textContent = detail;
   }
 
-  async function loadMessages(reset) {
+  function showGuestError(title, detail) {
+    showGuestStatus(
+      '<i class="fas fa-exclamation-circle"></i> ' + title +
+      '<br><button type="button" class="retry-btn" data-guest-retry><i class="fas fa-rotate-right"></i> 重新加载</button>',
+      detail
+    );
+  }
+
+  function describeGuestError(error) {
+    if (!error) return { title: '留言读取失败，请稍后再试。', detail: '' };
+    var code = error.code || '';
+    var status = error.status || 0;
+    if (status === 403 || status === 401 || code === '42501') {
+      return { title: '当前入口没有留言读取权限。', detail: '请通过页面上的正式链接打开，留言才能跨设备保存。' };
+    }
+    if (code === '42P01') {
+      return { title: '留言板还未初始化，请联系主人。', detail: '' };
+    }
+    var message = error.message ? String(error.message) : '';
+    return { title: '留言读取失败，请稍后再试。', detail: message.slice(0, 160) };
+  }
+
+  function loadingGuest(loading) {
+    if (guestRefresh) guestRefresh.classList.toggle('is-loading', !!loading);
+  }
+
+  async function loadMessages(reset, attempt) {
+    attempt = attempt || 0;
+    if (!isOfficialOrigin()) {
+      setGuestHint('当前不是正式访问地址，留言只会在正式链接中显示和保存。', true);
+      showGuestError('当前入口暂不支持留言。', '请使用正式链接打开本页面。');
+      guestSubmit.disabled = true;
+      return;
+    }
+    setGuestHint('');
+
     if (!cloud) {
-      showGuestStatus('<i class="fas fa-exclamation-circle"></i> 留言服务暂不可用，请稍后再试。');
+      showGuestError('留言服务暂不可用，请稍后再试。', '云服务脚本加载失败，请刷新页面重试。');
       guestSubmit.disabled = true;
       return;
     }
@@ -442,15 +526,14 @@
       guestList.innerHTML = '';
     }
     showGuestStatus('<i class="fas fa-spinner fa-spin"></i> 正在读取留言…');
+    loadingGuest(true);
 
     try {
-      var query = cloud.database
+      var result = await cloud.database
         .from('guestbook')
         .select('*', { count: 'exact' })
         .order('created_at', { ascending: false })
         .range(guestOffset, guestOffset + PAGE_SIZE - 1);
-
-      var result = await query;
       if (result.error) throw result.error;
 
       var rows = result.data || [];
@@ -467,14 +550,17 @@
       guestOffset += rows.length;
       loadMore.hidden = rows.length < PAGE_SIZE;
       guestCount.textContent = '共 ' + (result.count || guestOffset) + ' 条留言';
+      guestSubmit.disabled = false;
     } catch (error) {
-      var code = error && error.code;
-      if (code === '42P01') {
-        showGuestStatus('<i class="fas fa-exclamation-circle"></i> 留言板还未初始化，请联系主人。');
-      } else {
-        showGuestStatus('<i class="fas fa-exclamation-circle"></i> 留言读取失败，请稍后刷新重试。');
+      if (attempt === 0 && !error.code && !error.status) {
+        setTimeout(function () { loadMessages(reset, 1); }, 1500);
+        return;
       }
+      var info = describeGuestError(error);
+      showGuestError(info.title, info.detail);
       console.warn('读取留言失败：', error);
+    } finally {
+      loadingGuest(false);
     }
   }
 
@@ -490,6 +576,12 @@
     if (!content) {
       setGuestNote('先写点什么再送出去吧～', 'error');
       guestContent.focus();
+      return;
+    }
+
+    if (!isOfficialOrigin()) {
+      setGuestHint('当前不是正式访问地址，留言只会在正式链接中显示和保存。', true);
+      setGuestNote('请通过正式链接留言。', 'error');
       return;
     }
 
@@ -514,8 +606,10 @@
       await loadMessages(true);
     } catch (error) {
       var code = error && error.code;
-      if (code === '42501') {
-        setGuestNote('没有权限提交留言，请稍后再试。', 'error');
+      var status = error && error.status;
+      if (status === 403 || status === 401 || code === '42501') {
+        setGuestNote('没有权限提交留言，请通过正式链接打开。', 'error');
+        setGuestHint('当前入口没有留言写入权限。', true);
       } else {
         setGuestNote('留言提交失败，请稍后再试。', 'error');
       }
@@ -526,6 +620,10 @@
   });
 
   loadMore.addEventListener('click', function () { loadMessages(false); });
+  if (guestRefresh) guestRefresh.addEventListener('click', function () { loadMessages(true); });
+  guestList.addEventListener('click', function (event) {
+    if (event.target.closest('[data-guest-retry]')) loadMessages(true);
+  });
   loadMessages(true);
 
   /* ---------- 暴露给内联事件 ---------- */
